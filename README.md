@@ -22,3 +22,9 @@ pnpm build
 Data is stored in browser `localStorage` under a versioned schema. The app upgrades Phase 1 data to the current schema on load. Use **Settings → Export JSON** for a backup and **Import JSON** to restore one.
 
 LeetCode problem records have solved checkboxes on Skills and the dashboard. The first three solved problems of a local day award 25 XP together; each additional solved problem earns 10 XP, whether or not walking and ML are done. Completing 10,000 steps awards 50 XP once per date, and a completed ML session awards 25 XP once per date. Those rewards feed the dashboard's 100 XP daily target meter.
+
+## Single-user Vercel login
+
+The deployed app uses one shared password and has no sign-up flow. In Vercel, open the project, go to **Settings → Environment Variables**, add `VACATION_HQ_PASSWORD` for **Production**, then redeploy. Keep the password private; it is checked by the serverless function and is not placed in browser code. Local `pnpm dev` skips the deployment login.
+
+Vacation data remains in the browser's versioned `localStorage`; the login does not clear or move it. It is not cloud-synced between devices. If moving data from the local development URL to the Vercel URL, export a JSON backup from Settings on the local app, sign in on Vercel, and import that backup there. Browser storage is origin-specific, so localhost and the deployed Vercel URL have separate copies.

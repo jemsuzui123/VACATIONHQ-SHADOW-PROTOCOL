@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Activity, Award, BookOpen, CalendarDays, Check, CheckCircle2,
   ChevronRight, Circle, Compass, Crown, Flame, Footprints, Gamepad2,
-  LayoutDashboard, Pencil, Plus, Settings2, Shield, Sparkles, Swords,
+  KeyRound, LayoutDashboard, LogOut, Pencil, Plus, Settings2, Shield, Sparkles, Swords,
   Target, Trash2, Upload, X, Zap,
 } from 'lucide-react';
 import {
@@ -16,6 +16,7 @@ import {
 } from 'recharts';
 
 type Page = 'Dashboard' | 'Daily Quests' | 'Skills' | 'Settings';
+type AuthStatus = 'checking' | 'locked' | 'authenticated' | 'unconfigured' | 'error';
 const categories: QuestCategory[] = ['Main Quest', 'Side Quest', 'Daily Habit', 'Optional Quest'];
 
 function App() {
@@ -26,7 +27,26 @@ function App() {
   const [toast, setToast] = useState('');
   const [today, setToday] = useState(localDateKey());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('checking');
+  const [authError, setAuthError] = useState('');
   const importRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      setAuthStatus('authenticated');
+      return;
+    }
+    let active = true;
+    fetch('/api/auth', { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => {
+        if (!active) return;
+        if (response.ok) setAuthStatus('authenticated');
+        else if (response.status === 503) setAuthStatus('unconfigured');
+        else setAuthStatus('locked');
+      })
+      .catch(() => { if (active) setAuthStatus('error'); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setToday(localDateKey()), 60_000);
@@ -34,12 +54,13 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (authStatus !== 'authenticated') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
       setToast('Could not save to local storage. Export a backup before continuing.');
     }
-  }, [data]);
+  }, [data, authStatus]);
 
   useEffect(() => {
     if (!toast) return;
@@ -196,6 +217,38 @@ function App() {
     }
   }
 
+  async function signIn(password: string) {
+    setAuthError('');
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      if (response.ok) {
+        setAuthStatus('authenticated');
+        setToast('Signed in. Your local data is ready.');
+      } else if (response.status === 503) {
+        setAuthStatus('unconfigured');
+      } else {
+        setAuthError('That password did not match. Try again.');
+      }
+    } catch {
+      setAuthError('Could not reach the sign-in service. Try again in a moment.');
+    }
+  }
+
+  async function signOut() {
+    try { await fetch('/api/auth', { method: 'DELETE', credentials: 'same-origin' }); } catch { /* The local data remains available on this browser. */ }
+    setAuthStatus('locked');
+    setPage('Dashboard');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  if (authStatus === 'checking') return <AuthLoading />;
+  if (authStatus !== 'authenticated') return <LoginPage status={authStatus} error={authError} onSubmit={signIn} />;
+
   if (onboarding) return <Onboarding onSave={saveVacationDates} />;
 
   function navigateTo(nextPage: Page) {
@@ -270,7 +323,8 @@ function App() {
               setToast('Local data reset.');
             }
           }} onReducedMotion={(value) => setData((current) => ({ ...current, reducedMotion: value }))}
-          onPlaylistTotal={(value) => setData((current) => ({ ...current, mlPlaylistTotalVideos: value }))} />}
+          onPlaylistTotal={(value) => setData((current) => ({ ...current, mlPlaylistTotalVideos: value }))}
+          onSignOut={signOut} showSignOut={!import.meta.env.DEV} />}
 
         <footer className="page-footer"><span>VACATION HQ <i>·</i> LOCAL SAVE ENABLED</span><span>YOUR PACE. YOUR PROTOCOL.</span></footer>
       </main>
@@ -425,8 +479,8 @@ function QuestsPage({ quests, today, totalXp, leetcodeSolvedToday, onNavigate, o
   </div>;
 }
 
-function SettingsPage({ data, onSaveDates, onExport, onImport, onReset, onReducedMotion, onPlaylistTotal }: {
-  data: VacationData; onSaveDates: (start: string, end: string) => boolean; onExport: () => void; onImport: () => void; onReset: () => void; onReducedMotion: (value: boolean) => void; onPlaylistTotal: (value: number) => void;
+function SettingsPage({ data, onSaveDates, onExport, onImport, onReset, onReducedMotion, onPlaylistTotal, onSignOut, showSignOut }: {
+  data: VacationData; onSaveDates: (start: string, end: string) => boolean; onExport: () => void; onImport: () => void; onReset: () => void; onReducedMotion: (value: boolean) => void; onPlaylistTotal: (value: number) => void; onSignOut: () => void; showSignOut: boolean;
 }) {
   const [start, setStart] = useState(data.vacationStart);
   const [end, setEnd] = useState(data.vacationEnd);
@@ -444,6 +498,7 @@ function SettingsPage({ data, onSaveDates, onExport, onImport, onReset, onReduce
       <div className="backup-actions"><button className="secondary-button" onClick={onExport}><DownloadIcon /> EXPORT JSON</button><button className="secondary-button" onClick={onImport}><Upload size={16} /> IMPORT JSON</button></div>
       <div className="storage-note"><span className="live-dot" /> VERSIONED LOCAL SAVE <span>·</span> {data.quests.length} QUESTS <span>·</span> {data.leetcodeEntries.length + data.mlSessions.length + data.walkingLogs.length + data.activities.length} ACTIVITY LOGS</div>
     </section>
+    {showSignOut && <section className="panel settings-panel signout-panel"><div><div className="eyebrow-small">SINGLE-USER ACCESS</div><h2>Sign out</h2><p className="settings-description">Signing out locks the app on this browser. Your saved vacation data stays in local storage.</p></div><button className="secondary-button" onClick={onSignOut}><LogOut size={15} /> SIGN OUT</button></section>}
     <section className="panel danger-zone"><div><div className="eyebrow-small danger-text">DESTRUCTIVE ACTION</div><h2>Reset local data</h2><p>This permanently removes your vacation dates, quests, activity history, and preferences from this browser.</p></div><button className="danger-button" onClick={onReset}><Trash2 size={15} /> RESET DATA</button></section>
   </div>;
 }
@@ -486,6 +541,34 @@ function Onboarding({ onSave }: { onSave: (start: string, end: string) => boolea
 
 function EmptyState({ icon, title, body, action, onClick }: { icon: React.ReactNode; title: string; body: string; action: string; onClick: () => void }) {
   return <div className="empty-state"><div className="empty-icon">{icon}</div><h3>{title}</h3><p>{body}</p><button className="text-button" onClick={onClick}>{action.toUpperCase()} <ChevronRight size={14} /></button></div>;
+}
+
+function AuthLoading() {
+  return <main className="login-shell"><section className="login-card login-loading"><div className="brand-lockup login-brand"><div className="brand-mark"><Shield size={19} /></div><div><div className="brand-name">VACATION<span>HQ</span></div><div className="brand-subtitle">SHADOW PROTOCOL</div></div></div><span className="live-dot" /> CHECKING PRIVATE ACCESS</section></main>;
+}
+
+function LoginPage({ status, error, onSubmit }: { status: AuthStatus; error: string; onSubmit: (password: string) => Promise<void> }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!password || busy) return;
+    setBusy(true);
+    try { await onSubmit(password); } finally { setBusy(false); }
+  }
+  const configurationMissing = status === 'unconfigured';
+  return <main className="login-shell"><div className="login-orbit login-orbit-one" /><div className="login-orbit login-orbit-two" />
+    <section className="login-card"><div className="brand-lockup login-brand"><div className="brand-mark"><Shield size={19} /></div><div><div className="brand-name">VACATION<span>HQ</span></div><div className="brand-subtitle">SHADOW PROTOCOL</div></div></div>
+      <div className="eyebrow"><span className="eyebrow-line" /> PRIVATE PERSONAL SPACE</div><h1>Welcome<br /><em>back.</em></h1><p className="login-copy">Sign in to return to your vacation progress.</p>
+      {configurationMissing ? <div className="login-config-message"><KeyRound size={18} /><div><strong>One setup step remains</strong><p>Add <code>VACATION_HQ_PASSWORD</code> in your Vercel project’s Environment Variables, then redeploy. Your password stays server-side.</p></div></div> : <form className="login-form" onSubmit={(event) => void submit(event)}>
+        <label htmlFor="login-password">PASSWORD</label><input id="login-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your private access password" required />
+        {(error || status === 'error') && <p className="login-error" role="alert">{error || 'Could not check the sign-in service. Try again.'}</p>}
+        <button className="primary-button login-submit" disabled={busy}>{busy ? 'SIGNING IN…' : 'SIGN IN'} <ChevronRight size={16} /></button>
+      </form>}
+      <div className="login-note"><Shield size={14} /><span>Single-user access. Your activity data stays in this browser and is not moved or reset by signing in.</span></div>
+      <div className="onboarding-footer"><span><span className="live-dot" /> YOUR DATA REMAINS ON THIS DEVICE</span><span>PRIVATE ACCESS</span></div>
+    </section>
+  </main>;
 }
 
 export default App;
