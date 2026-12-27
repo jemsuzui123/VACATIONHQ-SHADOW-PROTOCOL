@@ -6,7 +6,7 @@ import {
   Target, Trash2, Upload, X, Zap,
 } from 'lucide-react';
 import {
-  buildLedger, createId, displayDate, emptyData, getAchievements, getActiveStreak,
+  ANIME_RANKS, buildLedger, createId, displayDate, emptyData, getAchievements, getActiveStreak, getAnimeRank,
   getActivityEvents, getLeetCodeDailyXp, getLeetCodeRewardByEntry, isValidDateKey, levelForXp, localDateKey, parseImportedData, readData, STORAGE_KEY,
   vacationProgress, type LeetCodeEntry, type LedgerEntry, type Quest, type QuestCategory, type VacationData,
 } from './lib/model';
@@ -347,6 +347,7 @@ function Dashboard(props: {
   onAddQuest: () => void; onEditQuest: (quest: Quest) => void; onToggleLeetCode: (entry: LeetCodeEntry) => void;
 }) {
   const { today, totalXp, ledger, level, streak, vacation, activities, weeklyChart, todayQuests, completedToday, achievements, leetcodeSolvedToday, dailyXp, leetcodeEntries } = props;
+  const animeRank = getAnimeRank(level.level, level.progress);
   return <div className="content-wrap">
     <section className="hero-row">
       <div className="hero-copy">
@@ -357,12 +358,31 @@ function Dashboard(props: {
           <span><Compass size={15} />{vacation ? `DAY ${vacation.day} OF ${vacation.total}` : 'VACATION DATES NEEDED'}</span></div>
       </div>
       <div className="hero-level-card">
-        <div className="level-card-top"><span className="eyebrow-small">CURRENT RANK</span><div className="rank-emblem"><Crown size={18} /></div></div>
+        <div className="level-card-top"><span className="eyebrow-small">ANIME RANK · {animeRank.index + 1} / {animeRank.total}</span><div className="rank-emblem"><Crown size={18} /></div></div>
         <div className="level-number">LEVEL <strong>{String(level.level).padStart(2, '0')}</strong></div>
-        <div className="rank-name">THE STEADY WANDERER</div>
+        <div className="rank-name">{animeRank.current.title}</div>
+        <div className="rank-series">{animeRank.current.anime}</div>
         <div className="xp-track"><div className="xp-fill" style={{ width: `${level.progress}%` }} /></div>
         <div className="xp-meta"><span>{level.currentXp} / {level.nextLevelXp} XP</span><span>{totalXp.toLocaleString()} TOTAL</span></div>
-        <div className="level-card-bottom"><Zap size={14} /> {level.nextLevelXp - level.currentXp} XP TO NEXT LEVEL</div>
+        <div className="rank-advance"><span>RANK PROGRESS</span><strong>{animeRank.progressToNext}%</strong></div>
+        <div className="rank-progress-track"><i style={{ width: `${animeRank.progressToNext}%` }} /></div>
+        <div className="level-card-bottom"><Zap size={14} /> {animeRank.next ? `NEXT: ${animeRank.next.title.toUpperCase()} · LEVEL ${String(animeRank.next.level).padStart(2, '0')}` : 'TOP RANK · KEEP YOUR LEGEND GROWING'}</div>
+      </div>
+    </section>
+
+    <section className="rank-path-section panel">
+      <div className="panel-header rank-path-header"><div><div className="eyebrow-small">YOUR NEXT EVOLUTION</div><h2>Anime rank path</h2></div><span>{animeRank.index + 1} / {animeRank.total} RANKS</span></div>
+      <p className="rank-path-copy">Ranks follow your ledger-based level, so XP edits and deleted activities update your standing automatically.</p>
+      <div className="rank-path-grid" aria-label="Anime rank progression">
+        {ANIME_RANKS.map((rank, index) => {
+          const unlocked = level.level >= rank.level;
+          const current = index === animeRank.index;
+          return <article className={`rank-step${unlocked ? ' rank-step-unlocked' : ''}${current ? ' rank-step-current' : ''}`} key={`${rank.anime}-${rank.title}`}>
+            <div className="rank-step-top"><span>{current ? <Crown size={15} /> : unlocked ? <Check size={15} /> : <Circle size={15} />}</span><small>LEVEL {String(rank.level).padStart(2, '0')}</small></div>
+            <strong>{rank.title}</strong><span className="rank-step-anime">{rank.anime}</span>
+            {current && <span className="rank-current-label">CURRENT RANK</span>}
+          </article>;
+        })}
       </div>
     </section>
 

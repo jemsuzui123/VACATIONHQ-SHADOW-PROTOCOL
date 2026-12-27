@@ -99,6 +99,49 @@ export interface LedgerEntry {
   label: string;
 }
 
+export interface AnimeRank {
+  level: number;
+  title: string;
+  anime: string;
+}
+
+export const ANIME_RANKS: AnimeRank[] = [
+  { level: 1, title: 'Academy Student', anime: 'Naruto' },
+  { level: 2, title: 'Genin', anime: 'Naruto' },
+  { level: 4, title: 'Chunin', anime: 'Naruto' },
+  { level: 7, title: 'Jonin', anime: 'Naruto' },
+  { level: 10, title: 'Hashira', anime: 'Demon Slayer' },
+  { level: 14, title: 'Pro Hero', anime: 'My Hero Academia' },
+  { level: 19, title: 'Special Grade', anime: 'Jujutsu Kaisen' },
+  { level: 25, title: 'Supernova', anime: 'One Piece' },
+  { level: 32, title: 'Yonko', anime: 'One Piece' },
+  { level: 40, title: 'Hokage', anime: 'Naruto' },
+  { level: 50, title: 'Pirate King', anime: 'One Piece' },
+];
+
+export function getAnimeRank(level: number, levelProgress = 0): {
+  current: AnimeRank;
+  next: AnimeRank | null;
+  index: number;
+  total: number;
+  progressToNext: number;
+} {
+  const boundedLevel = Math.max(1, Math.floor(level));
+  const index = ANIME_RANKS.reduce((currentIndex, rank, rankIndex) => rank.level <= boundedLevel ? rankIndex : currentIndex, 0);
+  const current = ANIME_RANKS[index];
+  const next = ANIME_RANKS[index + 1] ?? null;
+  const progress = Math.min(99.999, Math.max(0, levelProgress)) / 100;
+  const levelsSinceRank = boundedLevel - current.level + progress;
+  const rankSpan = next ? next.level - current.level : 1;
+  return {
+    current,
+    next,
+    index,
+    total: ANIME_RANKS.length,
+    progressToNext: next ? Math.min(100, Math.round((levelsSinceRank / rankSpan) * 100)) : 100,
+  };
+}
+
 export const emptyData = (): VacationData => ({
   schemaVersion: SCHEMA_VERSION,
   vacationStart: '',
